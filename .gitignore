@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+/config/*.yaml
+!/config/config.example.yaml
+*.db
+*.db-*

@@ -1,0 +1,24 @@
+services:
+  bot:
+    image: giftbot:local
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      DATABASE_PATH: /data/giftbot.db
+    volumes:
+      - type: bind
+        source: ${BOT_CONFIG:?Set BOT_CONFIG to the instance YAML config path}
+        target: /app/config/config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: data
+        target: /data
+
+volumes:
+  data:
