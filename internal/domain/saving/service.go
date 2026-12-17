@@ -4,6 +4,7 @@ import (
 	"context"
 	"giftBot/internal/domain/money"
 	"giftBot/internal/domain/wish"
+	"sync"
 
 	"go.uber.org/zap"
 )
@@ -15,6 +16,7 @@ type WishProvider interface {
 }
 
 type Service struct {
+	mu     sync.Mutex // Serialize bot/web mutations, including the active-saving check and creation.
 	repo   Repository
 	wishes WishProvider
 	logger *zap.Logger
@@ -38,6 +40,8 @@ type StartSavingParams struct {
 // Для Public-желания создаётся личная скрытая от автора копилка (и желание бронируется за партнёром).
 // Для Shared-желания создаётся единая общая копилка, пополнять которую могут оба партнёра.
 func (s *Service) StartSaving(ctx context.Context, params StartSavingParams) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	w, err := s.wishes.GetForViewer(ctx, params.WishID, params.ActorID)
 	if err != nil {
 		return nil, err
@@ -178,6 +182,8 @@ func (s *Service) ListActiveForUser(ctx context.Context, viewerID uint) ([]Model
 }
 
 func (s *Service) Deposit(ctx context.Context, savingID uint, actorID uint, amount money.Money) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if amount <= 0 {
 		return nil, ErrInvalidAmount
 	}
@@ -188,6 +194,8 @@ func (s *Service) Deposit(ctx context.Context, savingID uint, actorID uint, amou
 }
 
 func (s *Service) Withdraw(ctx context.Context, savingID uint, actorID uint, amount money.Money) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if amount <= 0 {
 		return nil, ErrInvalidAmount
 	}
@@ -198,6 +206,8 @@ func (s *Service) Withdraw(ctx context.Context, savingID uint, actorID uint, amo
 }
 
 func (s *Service) UpdateTarget(ctx context.Context, savingID uint, actorID uint, newTarget money.Money) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if newTarget <= 0 {
 		return nil, ErrInvalidTargetAmount
 	}
@@ -213,6 +223,8 @@ func (s *Service) UpdateTarget(ctx context.Context, savingID uint, actorID uint,
 }
 
 func (s *Service) Complete(ctx context.Context, savingID uint, actorID uint) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	sav, err := s.loadEditable(ctx, savingID, actorID)
 	if err != nil {
 		return nil, err
@@ -225,6 +237,8 @@ func (s *Service) Complete(ctx context.Context, savingID uint, actorID uint) (*M
 }
 
 func (s *Service) Cancel(ctx context.Context, savingID uint, actorID uint) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	sav, err := s.loadEditable(ctx, savingID, actorID)
 	if err != nil {
 		return err

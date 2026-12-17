@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -19,6 +20,7 @@ const (
 )
 
 type Service struct {
+	mu     sync.Mutex // Bot and Mini App share this service; serialize read-modify-write operations.
 	repo   Repository
 	logger *zap.Logger
 }
@@ -38,6 +40,19 @@ type CreateWishParams struct {
 }
 
 func (s *Service) CreateWish(ctx context.Context, params CreateWishParams) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	obj, err := validatedWish(params)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.Create(ctx, obj); err != nil {
+		return nil, err
+	}
+	return obj, nil
+}
+
+func validatedWish(params CreateWishParams) (*Model, error) {
 	title, err := validateTitle(params.Title)
 	if err != nil {
 		return nil, err
@@ -80,7 +95,39 @@ func (s *Service) CreateWish(ctx context.Context, params CreateWishParams) (*Mod
 		Type:          wishType,
 	}
 
-	if err := s.repo.Create(ctx, obj); err != nil {
+	return obj, nil
+}
+
+// UpdateDetails validates the whole form before a single write; photos are managed separately.
+func (s *Service) UpdateDetails(ctx context.Context, id, actorID uint, params CreateWishParams) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	obj, err := s.loadEditable(ctx, id, actorID)
+	if err != nil {
+		return nil, err
+	}
+	if obj.CreatedBy != actorID && params.Type != obj.Type {
+		return nil, ErrAccessDenied
+	}
+	params.CreatedBy = obj.CreatedBy
+	params.PhotoFileIDs = obj.Photos()
+	next, err := validatedWish(params)
+	if err != nil {
+		return nil, err
+	}
+	obj.Title, obj.Description, obj.Price, obj.ExternalLinks = next.Title, next.Description, next.Price, next.ExternalLinks
+	if obj.Type != next.Type {
+		obj.Type = next.Type
+		if obj.Type != Shared {
+			obj.IsPriority = false
+			obj.PriorityBy = nil
+		}
+		if obj.Type != Public {
+			obj.ReservedBy = nil
+			obj.ReservedAt = nil
+		}
+	}
+	if err := s.repo.Update(ctx, obj); err != nil {
 		return nil, err
 	}
 	return obj, nil
@@ -128,6 +175,8 @@ func CanEdit(w *Model, actorProfileID uint) bool {
 }
 
 func (s *Service) UpdateTitle(ctx context.Context, wishID uint, actorID uint, newTitle string) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.loadEditable(ctx, wishID, actorID)
 	if err != nil {
 		return nil, err
@@ -144,6 +193,8 @@ func (s *Service) UpdateTitle(ctx context.Context, wishID uint, actorID uint, ne
 }
 
 func (s *Service) UpdateDescription(ctx context.Context, wishID uint, actorID uint, newDesc string) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.loadEditable(ctx, wishID, actorID)
 	if err != nil {
 		return nil, err
@@ -160,6 +211,8 @@ func (s *Service) UpdateDescription(ctx context.Context, wishID uint, actorID ui
 }
 
 func (s *Service) UpdatePrice(ctx context.Context, wishID uint, actorID uint, newPrice *money.Money) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.loadEditable(ctx, wishID, actorID)
 	if err != nil {
 		return nil, err
@@ -175,6 +228,8 @@ func (s *Service) UpdatePrice(ctx context.Context, wishID uint, actorID uint, ne
 }
 
 func (s *Service) UpdateLinks(ctx context.Context, wishID uint, actorID uint, rawLinks []string) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.loadEditable(ctx, wishID, actorID)
 	if err != nil {
 		return nil, err
@@ -191,6 +246,8 @@ func (s *Service) UpdateLinks(ctx context.Context, wishID uint, actorID uint, ra
 }
 
 func (s *Service) AddPhoto(ctx context.Context, wishID uint, actorID uint, fileID string) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.loadEditable(ctx, wishID, actorID)
 	if err != nil {
 		return nil, err
@@ -208,6 +265,8 @@ func (s *Service) AddPhoto(ctx context.Context, wishID uint, actorID uint, fileI
 }
 
 func (s *Service) UpdatePhotos(ctx context.Context, wishID uint, actorID uint, fileIDs []string) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.loadEditable(ctx, wishID, actorID)
 	if err != nil {
 		return nil, err
@@ -243,6 +302,8 @@ func normalizePhotos(fileIDs []string) ([]string, error) {
 
 // UpdateType меняет тип видимости желания (доступно только автору желания).
 func (s *Service) UpdateType(ctx context.Context, wishID uint, actorID uint, newType Type) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.repo.GetByID(ctx, wishID)
 	if err != nil {
 		return nil, err
@@ -273,6 +334,8 @@ func (s *Service) UpdateType(ctx context.Context, wishID uint, actorID uint, new
 
 // Archive переводит желание в Inactive (доступно только автору).
 func (s *Service) Archive(ctx context.Context, wishID uint, actorID uint) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.repo.GetByID(ctx, wishID)
 	if err != nil {
 		return err
@@ -293,6 +356,8 @@ func (s *Service) Archive(ctx context.Context, wishID uint, actorID uint) error 
 
 // Reserve бронирует публичное желание партнёра за текущим пользователем.
 func (s *Service) Reserve(ctx context.Context, wishID uint, actorID uint) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.repo.GetByID(ctx, wishID)
 	if err != nil {
 		return nil, err
@@ -324,6 +389,8 @@ func (s *Service) Reserve(ctx context.Context, wishID uint, actorID uint) (*Mode
 
 // Unreserve снимает бронь с публичного желания.
 func (s *Service) Unreserve(ctx context.Context, wishID uint, actorID uint) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.repo.GetByID(ctx, wishID)
 	if err != nil {
 		return nil, err
@@ -349,6 +416,8 @@ func (s *Service) Unreserve(ctx context.Context, wishID uint, actorID uint) (*Mo
 // TogglePriority переключает статус актуальности/приоритета для общего (Shared) желания.
 // Вызывать может любой из партнёров; имя отметившего сохраняется в PriorityBy.
 func (s *Service) TogglePriority(ctx context.Context, wishID uint, actorID uint) (*Model, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	obj, err := s.repo.GetByID(ctx, wishID)
 	if err != nil {
 		return nil, err

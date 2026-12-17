@@ -8,6 +8,7 @@ import (
 	"giftBot/internal/domain/saving"
 	"giftBot/internal/domain/wish"
 	"giftBot/internal/transport/telegram/keyboard"
+	"giftBot/internal/transport/telegram/message"
 	"giftBot/internal/transport/telegram/state"
 	"giftBot/internal/transport/telegram/tgctx"
 	"strconv"
@@ -464,7 +465,7 @@ func (h *SavingHandler) onStartTargetInput(ctx context.Context, b *bot.Bot, upda
 
 	amount, ok := parsePositiveRubles(update.Message.Text)
 	if !ok {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      update.Message.Chat.ID,
 			Text:        "Введите положительное целое число в рублях (например: 5000):",
 			ReplyMarkup: keyboard.SavingInputCancel(""),
@@ -480,7 +481,7 @@ func (h *SavingHandler) onStartTargetInput(ctx context.Context, b *bot.Bot, upda
 		TargetAmount: amount,
 	})
 	if err != nil {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: update.Message.Chat.ID,
 			Text:   "Не удалось создать копилку.",
 		})
@@ -531,7 +532,7 @@ func (h *SavingHandler) applySavingInput(
 	amount, ok := parsePositiveRubles(update.Message.Text)
 	if !ok {
 		backCb := fmt.Sprintf("%s%d", keyboard.PrefixSavingView, savingID)
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      update.Message.Chat.ID,
 			Text:        "Введите целое положительное число в рублях (например: 1500):",
 			ReplyMarkup: keyboard.SavingInputCancel(backCb),
@@ -543,7 +544,7 @@ func (h *SavingHandler) applySavingInput(
 
 	updated, prefix, err := op(savingID, prof.ID, amount)
 	if err != nil {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: update.Message.Chat.ID,
 			Text:   "Операция не выполнена. Возможно, копилка уже закрыта.",
 		})
@@ -567,7 +568,7 @@ func (h *SavingHandler) renderSavingsList(
 	items, err := h.srv.ListActiveForUser(ctx, viewerID)
 	if err != nil {
 		h.logger.Error("failed to list active savings", zap.Uint("viewer_id", viewerID), zap.Error(err))
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: chatID,
 			Text:   "Не удалось загрузить копилки.",
 		})
@@ -672,17 +673,18 @@ func (h *SavingHandler) sendOrEdit(
 	markup models.ReplyMarkup,
 ) {
 	if editMsgID != 0 {
-		_, err := b.EditMessageText(ctx, &bot.EditMessageTextParams{
+		_, err := message.Edit(ctx, b, &bot.EditMessageTextParams{
 			ChatID:      chatID,
 			MessageID:   editMsgID,
 			Text:        text,
 			ReplyMarkup: markup,
 		})
-		if err == nil {
-			return
+		if err != nil {
+			h.logger.Error("failed to update saving screen", zap.Error(err))
 		}
+		return
 	}
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      chatID,
 		Text:        text,
 		ReplyMarkup: markup,

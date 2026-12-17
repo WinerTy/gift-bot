@@ -9,6 +9,7 @@ import (
 	"giftBot/internal/domain/saving"
 	"giftBot/internal/domain/wish"
 	"giftBot/internal/transport/telegram/keyboard"
+	"giftBot/internal/transport/telegram/message"
 	"giftBot/internal/transport/telegram/state"
 	"giftBot/internal/transport/telegram/tgctx"
 	"slices"
@@ -130,7 +131,7 @@ func (h *WishHandler) StartCreate(ctx context.Context, b *bot.Bot, update *model
 
 	h.states.Set(user.ID, StepWishTitle, &wishDraft{})
 
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      chatID,
 		Text:        "🎁 Добавим подарок\n\nНазвание · 1 из 6\nКакой подарок вы хотите? Например: «Беспроводные наушники».\n\nДостаточно названия — остальные детали можно пропустить и добавить позже.",
 		ReplyMarkup: keyboard.WishCancel(),
@@ -154,7 +155,7 @@ func (h *WishHandler) CancelCreate(ctx context.Context, b *bot.Bot, update *mode
 			Text:            "Отменено",
 		})
 		if cb.Message.Message != nil {
-			_, _ = b.EditMessageText(ctx, &bot.EditMessageTextParams{
+			_, _ = message.Edit(ctx, b, &bot.EditMessageTextParams{
 				ChatID:    cb.Message.Message.Chat.ID,
 				MessageID: cb.Message.Message.ID,
 				Text:      "❌ Действие отменено.",
@@ -164,7 +165,7 @@ func (h *WishHandler) CancelCreate(ctx context.Context, b *bot.Bot, update *mode
 	}
 
 	if chatID != 0 {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      chatID,
 			Text:        "Действие отменено.",
 			ReplyMarkup: keyboard.MainMenu(),
@@ -184,7 +185,6 @@ func (h *WishHandler) OnSkipDescription(ctx context.Context, b *bot.Bot, update 
 		return
 	}
 
-	h.removeStepButtons(ctx, b, cb, "Описание: пропущено")
 	h.states.Set(cb.From.ID, StepWishPrice, draft)
 	h.promptPrice(ctx, b, chatID)
 }
@@ -201,7 +201,6 @@ func (h *WishHandler) OnSkipPrice(ctx context.Context, b *bot.Bot, update *model
 		return
 	}
 
-	h.removeStepButtons(ctx, b, cb, "Цена: не указана")
 	h.states.Set(cb.From.ID, StepWishLinks, draft)
 	h.promptLinks(ctx, b, chatID)
 }
@@ -218,7 +217,6 @@ func (h *WishHandler) OnSkipLinks(ctx context.Context, b *bot.Bot, update *model
 		return
 	}
 
-	h.removeStepButtons(ctx, b, cb, "Ссылки: пропущены")
 	h.states.Set(cb.From.ID, StepWishPhoto, draft)
 	h.promptPhoto(ctx, b, chatID, len(draft.PhotoFileIDs))
 }
@@ -259,7 +257,7 @@ func (h *WishHandler) OnSelectType(ctx context.Context, b *bot.Bot, update *mode
 	if err != nil {
 		h.logger.Error("failed to create wish", zap.Uint("profile_id", prof.ID), zap.Error(err))
 		if chatID != 0 {
-			_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+			_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 				ChatID:      chatID,
 				Text:        "Не удалось сохранить подарок. Черновик не потерян — выберите, кому показать подарок, чтобы повторить.",
 				ReplyMarkup: keyboard.WishSelectType(),
@@ -793,7 +791,7 @@ func (h *WishHandler) onTitleInput(ctx context.Context, b *bot.Bot, update *mode
 
 	title := strings.TrimSpace(update.Message.Text)
 	if title == "" || utf8.RuneCountInString(title) > wish.MaxTitleLen {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      update.Message.Chat.ID,
 			Text:        "Название не должно быть пустым и длиннее 128 символов. Попробуйте ещё раз:",
 			ReplyMarkup: keyboard.WishCancel(),
@@ -804,7 +802,7 @@ func (h *WishHandler) onTitleInput(ctx context.Context, b *bot.Bot, update *mode
 	draft.Title = title
 	h.states.Set(update.Message.From.ID, StepWishDescription, draft)
 
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      update.Message.Chat.ID,
 		Text:        "Описание · 2 из 6\n\nКакой цвет, размер или модель нужны? Можно пропустить.\n\nЕсли деталей пока нет, нажмите «Перейти к сохранению».",
 		ReplyMarkup: keyboard.WishSkipOrCancel(keyboard.CbWishSkipDesc),
@@ -823,7 +821,7 @@ func (h *WishHandler) onDescriptionInput(ctx context.Context, b *bot.Bot, update
 
 	desc := strings.TrimSpace(update.Message.Text)
 	if utf8.RuneCountInString(desc) > wish.MaxDescriptionLen {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      update.Message.Chat.ID,
 			Text:        "Описание слишком длинное (максимум 2048 символов). Сократите текст или нажмите «Пропустить»:",
 			ReplyMarkup: keyboard.WishSkipOrCancel(keyboard.CbWishSkipDesc),
@@ -846,7 +844,7 @@ func (h *WishHandler) onPriceInput(ctx context.Context, b *bot.Bot, update *mode
 	cleaned := strings.ReplaceAll(strings.TrimSpace(update.Message.Text), " ", "")
 	rub, err := strconv.ParseInt(cleaned, 10, 64)
 	if err != nil || rub < 0 {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      update.Message.Chat.ID,
 			Text:        "Введите целое неотрицательное число в рублях (например: 3500) или нажмите «Пропустить»:",
 			ReplyMarkup: keyboard.WishSkipOrCancel(keyboard.CbWishSkipPrice),
@@ -873,7 +871,7 @@ func (h *WishHandler) onLinksInput(ctx context.Context, b *bot.Bot, update *mode
 		if badLink != "" {
 			msg = fmt.Sprintf("Некорректная ссылка: %s\nСсылка должна начинаться с http:// или https://. Попробуйте ещё раз:", badLink)
 		}
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      update.Message.Chat.ID,
 			Text:        msg,
 			ReplyMarkup: keyboard.WishSkipOrCancel(keyboard.CbWishSkipLinks),
@@ -900,7 +898,7 @@ func (h *WishHandler) onEditTitleInput(ctx context.Context, b *bot.Bot, update *
 
 	updated, err := h.srv.UpdateTitle(ctx, ec.WishID, prof.ID, update.Message.Text)
 	if err != nil {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: update.Message.Chat.ID,
 			Text:   "Название должно быть от 1 до 128 символов. Попробуйте ещё раз:",
 		})
@@ -920,7 +918,7 @@ func (h *WishHandler) onEditDescInput(ctx context.Context, b *bot.Bot, update *m
 
 	updated, err := h.srv.UpdateDescription(ctx, ec.WishID, prof.ID, update.Message.Text)
 	if err != nil {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: update.Message.Chat.ID,
 			Text:   "Описание слишком длинное (до 2048 символов). Попробуйте ещё раз:",
 		})
@@ -941,7 +939,7 @@ func (h *WishHandler) onEditPriceInput(ctx context.Context, b *bot.Bot, update *
 	cleaned := strings.ReplaceAll(strings.TrimSpace(update.Message.Text), " ", "")
 	rub, err := strconv.ParseInt(cleaned, 10, 64)
 	if err != nil || rub < 0 {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: update.Message.Chat.ID,
 			Text:   "Введите целое неотрицательное число в рублях (например: 3500):",
 		})
@@ -968,7 +966,7 @@ func (h *WishHandler) onEditLinksInput(ctx context.Context, b *bot.Bot, update *
 
 	fields, badLink := parseAndValidateLinks(update.Message.Text)
 	if len(fields) == 0 || badLink != "" {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: update.Message.Chat.ID,
 			Text:   "Отправьте корректные ссылки, начинающиеся с http:// или https://:",
 		})
@@ -1033,7 +1031,7 @@ func (h *WishHandler) renderWishList(
 
 	if err != nil {
 		h.logger.Error("failed to list wishes", zap.String("origin", origin), zap.Error(err))
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: chatID,
 			Text:   "Не удалось загрузить список желаний.",
 		})
@@ -1176,7 +1174,7 @@ func (h *WishHandler) formatWishCard(
 }
 
 func (h *WishHandler) promptPrice(ctx context.Context, b *bot.Bot, chatID int64) {
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      chatID,
 		Text:        "Цена · 3 из 6\n\nСколько примерно стоит подарок? Введите целые рубли, например: 2500.\n\nЕсли цена неизвестна, нажмите «Пропустить».",
 		ReplyMarkup: keyboard.WishSkipOrCancel(keyboard.CbWishSkipPrice),
@@ -1187,7 +1185,7 @@ func (h *WishHandler) promptPrice(ctx context.Context, b *bot.Bot, chatID int64)
 }
 
 func (h *WishHandler) promptLinks(ctx context.Context, b *bot.Bot, chatID int64) {
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      chatID,
 		Text:        "Ссылки · 4 из 6\n\nГде найти подарок? Отправьте ссылку на магазин. Несколько ссылок — каждую с новой строки.\n\nСсылок нет? Нажмите «Пропустить».",
 		ReplyMarkup: keyboard.WishSkipOrCancel(keyboard.CbWishSkipLinks),
@@ -1198,7 +1196,7 @@ func (h *WishHandler) promptLinks(ctx context.Context, b *bot.Bot, chatID int64)
 }
 
 func (h *WishHandler) promptType(ctx context.Context, b *bot.Bot, chatID int64) {
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      chatID,
 		Text:        "Кто увидит подарок? · 6 из 6\n\n💝 Видно партнёру — идея подарка для вас.\n🤝 Для нас двоих — общий подарок, можно копить вместе.\n🔒 Только мне — личная заметка, партнёр её не увидит.\n\nНажмите вариант, чтобы сохранить:",
 		ReplyMarkup: keyboard.WishSelectType(),
@@ -1218,20 +1216,20 @@ func (h *WishHandler) sendOrEdit(
 ) {
 	noPreview := &models.LinkPreviewOptions{IsDisabled: bot.True()}
 	if editMsgID != 0 {
-		_, err := b.EditMessageText(ctx, &bot.EditMessageTextParams{
+		_, err := message.Edit(ctx, b, &bot.EditMessageTextParams{
 			ChatID:             chatID,
 			MessageID:          editMsgID,
 			Text:               text,
 			LinkPreviewOptions: noPreview,
 			ReplyMarkup:        markup,
 		})
-		if err == nil {
-			return
+		if err != nil {
+			h.logger.Error("failed to update wish screen", zap.Error(err))
 		}
-		h.logger.Debug("fallback from EditMessageText to SendMessage", zap.Error(err))
+		return
 	}
 
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:             chatID,
 		Text:               text,
 		LinkPreviewOptions: noPreview,
@@ -1305,21 +1303,6 @@ func (h *WishHandler) handleWishCallbackError(ctx context.Context, b *bot.Bot, c
 		CallbackQueryID: callbackID,
 		Text:            msg,
 		ShowAlert:       true,
-	})
-}
-
-func (h *WishHandler) removeStepButtons(ctx context.Context, b *bot.Bot, cb *models.CallbackQuery, suffix string) {
-	if cb.Message.Message == nil {
-		return
-	}
-	newText := cb.Message.Message.Text
-	if suffix != "" {
-		newText = newText + "\n\n✓ " + suffix
-	}
-	_, _ = b.EditMessageText(ctx, &bot.EditMessageTextParams{
-		ChatID:    cb.Message.Message.Chat.ID,
-		MessageID: cb.Message.Message.ID,
-		Text:      newText,
 	})
 }
 

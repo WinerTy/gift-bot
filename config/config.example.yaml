@@ -6,3 +6,12 @@ telegram:
 
 database:
   path: "sqlite.db" # Docker Compose overrides this with /data/giftbot.db.
+
+# Optional Mini App. Serve this instance behind an HTTPS reverse proxy.
+http:
+  host: "127.0.0.1"
+  port: 8080
+
+mini_app:
+  enabled: false
+  url: "https://gifts.example.com"

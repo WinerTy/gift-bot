@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="color-scheme" content="light dark">
+ <title>GiftBot — подарки для нас</title>
+ <link rel="stylesheet" href="/app.css">
+ <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+ <script src="/app.js" defer></script>
+</head>
+<body>
+ <header class="top"><a class="brand" href="#" aria-label="GiftBot, на главную"><span class="gift-mark" aria-hidden="true">✳</span> GiftBot</a><button type="button" data-action="profile" aria-label="Мой профиль">Профиль</button></header>
+ <main id="app" aria-busy="true"><section class="empty"><h1>Ваши подарки, ближе</h1><p>Загружаем желания…</p></section></main>
+ <p id="notice" role="status" aria-live="polite" hidden></p>
+ <nav class="bottom" aria-label="Разделы" hidden>
+  <button type="button" data-action="list" data-scope="my">Мои</button>
+  <button type="button" data-action="list" data-scope="partner">Партнёра</button>
+  <button type="button" data-action="list" data-scope="shared">Общие</button>
+  <button type="button" data-action="savings">Копилки</button>
+ </nav>
+ <dialog id="confirm"><form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-text"></p><div class="actions"><button value="cancel">Оставить</button><button class="danger" value="ok">Подтвердить</button></div></form></dialog>
+</body>
+</html>

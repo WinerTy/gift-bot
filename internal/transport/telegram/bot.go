@@ -8,8 +8,11 @@ import (
 	"giftBot/internal/domain/wish"
 	"giftBot/internal/transport/telegram/handler"
 	"giftBot/internal/transport/telegram/keyboard"
+	"giftBot/internal/transport/telegram/message"
 	"giftBot/internal/transport/telegram/middleware"
 	"giftBot/internal/transport/telegram/state"
+	"giftBot/internal/transport/telegram/tgctx"
+	"github.com/go-telegram/bot/models"
 
 	"github.com/go-telegram/bot"
 	"go.uber.org/zap"
@@ -27,6 +30,7 @@ func New(
 	wishSrv *wish.Service,
 	savingSrv *saving.Service,
 	logger *zap.Logger,
+	miniAppURL string,
 ) (*Bot, error) {
 	states := state.NewStore()
 
@@ -46,6 +50,7 @@ func New(
 		}),
 		bot.WithMiddlewares(
 			middleware.RecoverAndLog(logger),
+			message.NewStore(miniAppURL, logger).Middleware,
 			middleware.AuthAndLoadProfile(profileSrv, logger),
 		),
 		bot.WithDefaultHandler(defaultH.Handle),
@@ -113,6 +118,32 @@ func New(
 	client.RegisterHandler(bot.HandlerTypeCallbackQueryData, keyboard.PrefixSavingCancelOk, bot.MatchTypePrefix, savingH.OnCancelConfirm, requireProfile)
 	client.RegisterHandler(bot.HandlerTypeCallbackQueryData, keyboard.CbSavingAbortInput, bot.MatchTypeExact, savingH.OnAbortInput, requireProfile)
 
+	// Adapt inline navigation to the existing command handlers.
+	menuHandler := func(fn bot.HandlerFunc) bot.HandlerFunc {
+		return func(ctx context.Context, b *bot.Bot, u *models.Update) {
+			cb := u.CallbackQuery
+			if cb == nil {
+				return
+			}
+			_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+			_, chatID, ok := tgctx.ExtractUser(u)
+			if !ok {
+				return
+			}
+			command := *u
+			command.CallbackQuery = nil
+			command.Message = &models.Message{From: &cb.From, Chat: models.Chat{ID: chatID}}
+			fn(ctx, b, &command)
+		}
+	}
+	for data, fn := range map[string]bot.HandlerFunc{
+		keyboard.CbMenu: profileH.Start, keyboard.CbMenuProfile: profileH.ShowProfile,
+		keyboard.CbMenuMy: wishH.ShowMyWishes, keyboard.CbMenuPartner: wishH.ShowPartnerWishes,
+		keyboard.CbMenuShared: wishH.ShowSharedWishes, keyboard.CbMenuSavings: savingH.ShowSavings,
+	} {
+		client.RegisterHandler(bot.HandlerTypeCallbackQueryData, data, bot.MatchTypeExact, menuHandler(fn), clearState, requireProfile)
+	}
+
 	// Служебные callback
 	client.RegisterHandler(bot.HandlerTypeCallbackQueryData, keyboard.CbNoop, bot.MatchTypeExact, wishH.OnNoop)
 
@@ -122,6 +153,8 @@ func New(
 		logger: logger,
 	}, nil
 }
+
+func (b *Bot) Client() *bot.Bot { return b.client }
 
 func (b *Bot) Start(ctx context.Context) {
 	b.logger.Info("starting telegram bot")

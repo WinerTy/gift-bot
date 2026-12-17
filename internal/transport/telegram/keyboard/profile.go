@@ -7,6 +7,12 @@ import (
 )
 
 const (
+	CbMenu           = "menu:home"
+	CbMenuMy         = "menu:my"
+	CbMenuPartner    = "menu:partner"
+	CbMenuShared     = "menu:shared"
+	CbMenuSavings    = "menu:savings"
+	CbMenuProfile    = "menu:profile"
 	BtnMyWishes      = "🎁 Мои желания"
 	BtnPartnerWishes = "💝 Желания партнёра"
 	BtnSharedWishes  = "🤝 Общие желания"
@@ -30,25 +36,12 @@ func SelectGender(prefix string) *models.InlineKeyboardMarkup {
 	}
 }
 
-// MainMenu строит основную нижнюю клавиатуру бота.
-func MainMenu() *models.ReplyKeyboardMarkup {
-	return &models.ReplyKeyboardMarkup{
-		ResizeKeyboard: true,
-		Keyboard: [][]models.KeyboardButton{
-			{
-				{Text: BtnAddWish},
-			},
-			{
-				{Text: BtnMyWishes},
-				{Text: BtnPartnerWishes},
-			},
-			{
-				{Text: BtnSharedWishes},
-				{Text: BtnSavings},
-			},
-			{
-				{Text: BtnMyProfile},
-			},
-		},
-	}
+// MainMenu uses callbacks so navigation can edit the current screen.
+func MainMenu() *models.InlineKeyboardMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+		{{Text: BtnAddWish, CallbackData: CbWishAdd}},
+		{{Text: BtnMyWishes, CallbackData: CbMenuMy}, {Text: BtnPartnerWishes, CallbackData: CbMenuPartner}},
+		{{Text: BtnSharedWishes, CallbackData: CbMenuShared}, {Text: BtnSavings, CallbackData: CbMenuSavings}},
+		{{Text: BtnMyProfile, CallbackData: CbMenuProfile}},
+	}}
 }

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"giftBot/internal/transport/telegram/keyboard"
+	"giftBot/internal/transport/telegram/message"
 	"giftBot/internal/transport/telegram/state"
 	"giftBot/internal/transport/telegram/tgctx"
 
@@ -48,7 +49,7 @@ func (h *DefaultHandler) Handle(ctx context.Context, b *bot.Bot, update *models.
 	}
 
 	if _, ok := tgctx.Profile(ctx); !ok {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: update.Message.Chat.ID,
 			Text:   "Пожалуйста, начните работу с ботом командой /start.",
 		})
@@ -59,7 +60,7 @@ func (h *DefaultHandler) Handle(ctx context.Context, b *bot.Bot, update *models.
 	if entry, ok := h.states.Get(update.Message.From.ID); ok {
 		if stepFn, exists := h.stepHandlers[entry.Step]; exists {
 			if update.Message.Text == "" && entry.Step != StepWishPhoto && entry.Step != StepWishEditPhoto {
-				_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+				_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 					ChatID: update.Message.Chat.ID,
 					Text:   "На этом шаге нужен текст. Отправьте сообщение или нажмите /cancel для отмены.",
 				})
@@ -70,7 +71,7 @@ func (h *DefaultHandler) Handle(ctx context.Context, b *bot.Bot, update *models.
 		}
 	}
 
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      update.Message.Chat.ID,
 		Text:        "Неизвестная команда. Воспользуйтесь кнопками меню или /start.",
 		ReplyMarkup: keyboard.MainMenu(),

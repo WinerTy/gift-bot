@@ -37,5 +37,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	di.TelegramBot.Start(ctx)
+	if err := di.Run(ctx); err != nil {
+		logger.Error("application stopped", zap.Error(err))
+	}
 }

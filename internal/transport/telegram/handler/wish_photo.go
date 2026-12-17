@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"giftBot/internal/domain/wish"
 	"giftBot/internal/transport/telegram/keyboard"
+	"giftBot/internal/transport/telegram/message"
 	"giftBot/internal/transport/telegram/state"
 	"giftBot/internal/transport/telegram/tgctx"
 	"slices"
@@ -25,7 +26,6 @@ func (h *WishHandler) OnSkipPhoto(ctx context.Context, b *bot.Bot, update *model
 		return
 	}
 	h.answerCallback(ctx, b, cb.ID)
-	h.removeStepButtons(ctx, b, cb, fmt.Sprintf("Фото добавлено: %d", len(draft.PhotoFileIDs)))
 	h.states.Set(cb.From.ID, StepWishType, draft)
 	h.promptType(ctx, b, chatID)
 }
@@ -41,7 +41,6 @@ func (h *WishHandler) OnFinishDetails(ctx context.Context, b *bot.Bot, update *m
 		return
 	}
 	h.answerCallback(ctx, b, cb.ID)
-	h.removeStepButtons(ctx, b, cb, "Остальные детали можно добавить позже")
 	h.states.Set(cb.From.ID, StepWishType, draft)
 	h.promptType(ctx, b, chatID)
 }
@@ -127,23 +126,7 @@ func (h *WishHandler) OnViewPhoto(ctx context.Context, b *bot.Bot, update *model
 		return
 	}
 	chatID, _ := extractCallbackMessageTarget(cb)
-	if len(photos) == 1 {
-		_, err = b.SendPhoto(ctx, &bot.SendPhotoParams{
-			ChatID:  chatID,
-			Photo:   &models.InputFileString{Data: photos[0]},
-			Caption: item.Title,
-		})
-	} else {
-		media := make([]models.InputMedia, 0, len(photos))
-		for i, fileID := range photos {
-			photo := &models.InputMediaPhoto{Media: fileID}
-			if i == 0 {
-				photo.Caption = item.Title
-			}
-			media = append(media, photo)
-		}
-		_, err = b.SendMediaGroup(ctx, &bot.SendMediaGroupParams{ChatID: chatID, Media: media})
-	}
+	err = message.ShowPhotos(ctx, b, chatID, photos, item.Title)
 	if err != nil {
 		h.logger.Error("failed to send wish photos", zap.Uint("wish_id", wishID), zap.Error(err))
 		_, _ = b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{
@@ -157,7 +140,7 @@ func (h *WishHandler) OnViewPhoto(ctx context.Context, b *bot.Bot, update *model
 }
 
 func (h *WishHandler) promptPhoto(ctx context.Context, b *bot.Bot, chatID int64, count int) {
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      chatID,
 		Text:        fmt.Sprintf("Фото · 5 из 6\n\nДобавлено: %d из %d. Отправьте фото подарка по одному или альбомом через скрепку → «Фото», не как файл. После загрузки нажмите «Готово».\n\nФото необязательны — их можно добавить позже.", count, wish.MaxPhotos),
 		ReplyMarkup: keyboard.WishPhotoInput(count),

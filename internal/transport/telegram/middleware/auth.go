@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"giftBot/internal/domain/profile"
+	"giftBot/internal/transport/telegram/message"
 	"giftBot/internal/transport/telegram/tgctx"
 
 	"github.com/go-telegram/bot"
@@ -73,7 +74,7 @@ func RequireProfile() bot.Middleware {
 					return
 				}
 				if chatID != 0 {
-					_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+					_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 						ChatID: chatID,
 						Text:   "Пожалуйста, сначала создайте профиль командой /start.",
 					})
@@ -95,7 +96,7 @@ func denyAccess(ctx context.Context, b *bot.Bot, update *models.Update, chatID i
 		return
 	}
 	if chatID != 0 {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: chatID,
 			Text:   "У вас нет доступа к этому боту.",
 		})
@@ -112,7 +113,7 @@ func notifyError(ctx context.Context, b *bot.Bot, update *models.Update, chatID 
 		return
 	}
 	if chatID != 0 {
-		_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID: chatID,
 			Text:   msg,
 		})

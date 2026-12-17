@@ -6,6 +6,31 @@ import (
 	"testing"
 )
 
+func TestMiniAppConfig(t *testing.T) {
+	for _, tc := range []struct {
+		url   string
+		port  int
+		valid bool
+	}{
+		{"https://gifts.example.com", 8080, true},
+		{"https://gifts.example.com/", 8080, true},
+		{"http://gifts.example.com", 8080, false},
+		{"https://gifts.example.com/app", 8080, false},
+		{"https://user:pass@gifts.example.com", 8080, false},
+		{"https://gifts.example.com?token=secret", 8080, false},
+		{"", 8080, false},
+		{"https://gifts.example.com", 0, false},
+	} {
+		cfg := Config{MiniApp: MiniApp{Enabled: true, URL: tc.url}, Http: Http{Port: tc.port}}
+		if err := cfg.Validate(); (err == nil) != tc.valid {
+			t.Fatalf("URL=%q port=%d err=%v", tc.url, tc.port, err)
+		}
+	}
+	if err := (Config{}).Validate(); err != nil {
+		t.Fatal("disabled mini app must preserve old configurations")
+	}
+}
+
 func TestDatabasePathEnvironmentOverride(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(`telegram:

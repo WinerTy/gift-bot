@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"giftBot/internal/domain/profile"
 	"giftBot/internal/transport/telegram/keyboard"
+	"giftBot/internal/transport/telegram/message"
 	"giftBot/internal/transport/telegram/tgctx"
 	"strings"
 
@@ -40,7 +41,7 @@ func (h *ProfileHandler) Start(ctx context.Context, b *bot.Bot, update *models.U
 	}
 
 	if prof, ok := tgctx.Profile(ctx); ok {
-		_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+		_, err := message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      update.Message.Chat.ID,
 			Text:        fmt.Sprintf("С возвращением, %s!\n\nСохраняйте идеи подарков для себя и партнёра. Начните с «➕ Добавить желание» или откройте список ниже.", prof.Name),
 			ReplyMarkup: keyboard.MainMenu(),
@@ -51,7 +52,7 @@ func (h *ProfileHandler) Start(ctx context.Context, b *bot.Bot, update *models.U
 		return
 	}
 
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      update.Message.Chat.ID,
 		Text:        "Привет! Давай создадим твой профиль.\nВыбери свой пол:",
 		ReplyMarkup: keyboard.SelectGender(PrefixProfileGender),
@@ -96,7 +97,7 @@ func (h *ProfileHandler) OnSelectGender(ctx context.Context, b *bot.Bot, update 
 		}
 		h.logger.Error("failed to create profile", zap.Int64("user_id", cb.From.ID), zap.Error(err))
 		if chatID != 0 {
-			_, _ = b.SendMessage(ctx, &bot.SendMessageParams{
+			_, _ = message.Show(ctx, b, &bot.SendMessageParams{
 				ChatID: chatID,
 				Text:   "Не удалось создать профиль. Попробуйте ещё раз через /start.",
 			})
@@ -104,10 +105,10 @@ func (h *ProfileHandler) OnSelectGender(ctx context.Context, b *bot.Bot, update 
 		return
 	}
 
-	h.removeInlineKeyboard(ctx, b, cb, fmt.Sprintf("Готово! Профиль для %s создан.", prof.Name))
+	ctx = tgctx.WithProfile(ctx, prof)
 
 	if chatID != 0 {
-		_, err = b.SendMessage(ctx, &bot.SendMessageParams{
+		_, err = message.Show(ctx, b, &bot.SendMessageParams{
 			ChatID:      chatID,
 			Text:        "Профиль готов!\n\n«➕ Добавить желание» — сохранить идею подарка с фото.\n«💝 Желания партнёра» — выбрать подарок.\n«🤝 Общие желания» — ваши совместные планы.\n«🐷 Копилки» — откладывать деньги на подарки.",
 			ReplyMarkup: keyboard.MainMenu(),
@@ -135,7 +136,7 @@ func (h *ProfileHandler) ShowProfile(ctx context.Context, b *bot.Bot, update *mo
 		prof.TelegramID,
 	)
 
-	_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+	_, err := message.Show(ctx, b, &bot.SendMessageParams{
 		ChatID:      update.Message.Chat.ID,
 		Text:        text,
 		ReplyMarkup: keyboard.MainMenu(),
@@ -149,7 +150,7 @@ func (h *ProfileHandler) removeInlineKeyboard(ctx context.Context, b *bot.Bot, c
 	if cb.Message.Message == nil {
 		return
 	}
-	_, err := b.EditMessageText(ctx, &bot.EditMessageTextParams{
+	_, err := message.Edit(ctx, b, &bot.EditMessageTextParams{
 		ChatID:    cb.Message.Message.Chat.ID,
 		MessageID: cb.Message.Message.ID,
 		Text:      newText,

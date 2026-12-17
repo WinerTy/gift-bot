@@ -1,0 +1,16 @@
+telegram:
+  token: "REPLACE_WITH_FIRST_BOT_TOKEN"
+  allowed_ids:
+    - 111111111
+    - 222222222
+
+database:
+  path: "sqlite.db"
+
+http:
+  host: "127.0.0.1"
+  port: 8080
+
+mini_app:
+  enabled: true
+  url: "https://gift.winerty.ru:9443"
